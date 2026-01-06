@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook-diag
+  namespace: infra
+  labels:
+    app: webhook-diag
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: webhook-diag
+  template:
+    metadata:
+      labels:
+        app: webhook-diag
+    spec:
+      serviceAccountName: webhook-diag
+      nodeSelector:
+        compute-location: aws
+      containers:
+      - name: webhook
+        image: docker.otenv.com/webhook-diag:REPLACE_ME  # Run scripts/build.sh to build and get tag
+        imagePullPolicy: Always
+        ports:
+        - name: https
+          containerPort: 8443
+          protocol: TCP
+        args:
+        - --addr=:8443
+        - --tls-cert=/etc/webhook/tls/tls.crt
+        - --tls-key=/etc/webhook/tls/tls.key
+        - --config=/etc/webhook/config/config.yaml
+        env:
+        - name: NODE_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8443
+            scheme: HTTPS
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8443
+            scheme: HTTPS
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+        volumeMounts:
+        - name: tls
+          mountPath: /etc/webhook/tls
+          readOnly: true
+        - name: config
+          mountPath: /etc/webhook/config
+          readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 65534
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: tls
+        secret:
+          secretName: webhook-diag-tls
+      - name: config
+        configMap:
+          name: webhook-diag-config

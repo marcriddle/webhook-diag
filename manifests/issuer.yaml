@@ -1,0 +1,9 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: webhook-diag
+  namespace: infra
+  labels:
+    app: webhook-diag
+spec:
+  selfSigned: {}
